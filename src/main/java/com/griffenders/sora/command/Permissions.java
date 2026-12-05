@@ -2,6 +2,7 @@ package com.griffenders.sora.command;
 
 import com.griffenders.sora.Sora;
 import com.griffenders.sora.config.SoraConfig;
+import com.griffenders.sora.player.Roles;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.server.level.ServerPlayer;
 import net.neoforged.bus.api.SubscribeEvent;
@@ -20,6 +21,10 @@ import net.neoforged.neoforge.server.permission.nodes.PermissionTypes;
 public final class Permissions {
     public static final PermissionNode<Boolean> STATS = node("command.stats", SoraConfig.PLAYER_COMMAND_LEVEL);
     public static final PermissionNode<Boolean> LEADERBOARD = node("command.leaderboard", SoraConfig.PLAYER_COMMAND_LEVEL);
+    public static final PermissionNode<Boolean> SEEN = node("command.seen", SoraConfig.PLAYER_COMMAND_LEVEL);
+    public static final PermissionNode<Boolean> ARENA = node("command.arena", SoraConfig.PLAYER_COMMAND_LEVEL);
+    public static final PermissionNode<Boolean> MENU = node("command.menu", SoraConfig.PLAYER_COMMAND_LEVEL);
+    public static final PermissionNode<Boolean> PROGRESS = node("command.progress", SoraConfig.PLAYER_COMMAND_LEVEL);
     public static final PermissionNode<Boolean> TPS = node("command.tps", SoraConfig.PLAYER_COMMAND_LEVEL);
     public static final PermissionNode<Boolean> MAP = node("command.map", SoraConfig.PLAYER_COMMAND_LEVEL);
     public static final PermissionNode<Boolean> EVENT = node("command.event", SoraConfig.PLAYER_COMMAND_LEVEL);
@@ -31,6 +36,9 @@ public final class Permissions {
     public static final PermissionNode<Boolean> GOAL = node("command.goal", SoraConfig.PLAYER_COMMAND_LEVEL);
     public static final PermissionNode<Boolean> BOUNTY = node("command.bounty", SoraConfig.PLAYER_COMMAND_LEVEL);
     public static final PermissionNode<Boolean> HUNT = node("command.hunt", SoraConfig.PLAYER_COMMAND_LEVEL);
+    public static final PermissionNode<Boolean> PARTICLES = node("command.particles", SoraConfig.PLAYER_COMMAND_LEVEL);
+    public static final PermissionNode<Boolean> NICK = node("command.nick", SoraConfig.PLAYER_COMMAND_LEVEL);
+    public static final PermissionNode<Boolean> NICK_COLORS = node("nick.colors", SoraConfig.ADMIN_COMMAND_LEVEL);
     public static final PermissionNode<Boolean> ADMIN = node("command.admin", SoraConfig.ADMIN_COMMAND_LEVEL);
     public static final PermissionNode<Boolean> LAG_ALERTS = node("lag_alerts", SoraConfig.ADMIN_COMMAND_LEVEL);
 
@@ -44,11 +52,12 @@ public final class Permissions {
 
     @SubscribeEvent
     static void onGatherNodes(PermissionGatherEvent.Nodes event) {
-        event.addNodes(STATS, LEADERBOARD, TPS, MAP, EVENT, CHALLENGE, TREASURE, RANK, SUMMARY, PLACE, GOAL, BOUNTY, HUNT, ADMIN, LAG_ALERTS);
+        event.addNodes(STATS, LEADERBOARD, TPS, MAP, EVENT, CHALLENGE, TREASURE, RANK, SUMMARY, PLACE, GOAL, BOUNTY, HUNT, PARTICLES, NICK, NICK_COLORS, SEEN, ARENA, MENU, PROGRESS, ADMIN, LAG_ALERTS);
     }
 
     public static boolean has(ServerPlayer player, PermissionNode<Boolean> node) {
-        return PermissionAPI.getPermission(player, node);
+        Boolean byRole = Roles.decides(player, node.getNodeName());
+        return byRole != null ? byRole : PermissionAPI.getPermission(player, node);
     }
 
     public static boolean has(CommandSourceStack source, PermissionNode<Boolean> node) {

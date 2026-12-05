@@ -1,14 +1,24 @@
 package com.griffenders.sora;
 
+import com.griffenders.sora.arena.Arena;
 import com.griffenders.sora.bounty.Bounties;
 import com.griffenders.sora.challenge.DailyChallenge;
 import com.griffenders.sora.config.DiscordConfig;
 import com.griffenders.sora.config.SoraConfig;
+import com.griffenders.sora.event.EventVote;
 import com.griffenders.sora.event.Events;
 import com.griffenders.sora.goal.CommunityGoals;
 import com.griffenders.sora.holiday.Holidays;
 import com.griffenders.sora.hunt.Hunt;
+import com.griffenders.sora.particle.ParticleEffects;
+import com.griffenders.sora.menu.MainMenu;
+import com.griffenders.sora.player.LoginRewards;
+import com.griffenders.sora.player.Names;
+import com.griffenders.sora.player.Roles;
+import com.griffenders.sora.progress.ServerProgress;
 import com.griffenders.sora.text.Lang;
+import com.griffenders.sora.summary.Tournament;
+import com.griffenders.sora.tip.Tips;
 import com.griffenders.sora.title.Titles;
 import com.griffenders.sora.treasure.TreasureHunt;
 import com.mojang.logging.LogUtils;
@@ -54,5 +64,15 @@ public class Sora {
         Holidays.reload();
         Bounties.reload();
         Hunt.reload();
+        ParticleEffects.reload();
+        Names.reload();
+        Roles.reload();
+        LoginRewards.reload();
+        Tips.reload();
+        Tournament.reload();
+        Arena.reload();
+        MainMenu.reload();
+        ServerProgress.reload();
+        EventVote.reload();
     }
 }

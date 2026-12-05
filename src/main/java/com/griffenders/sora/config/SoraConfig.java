@@ -14,6 +14,7 @@ public final class SoraConfig {
 
     public static final ModConfigSpec.BooleanValue STATS_COMMAND;
     public static final ModConfigSpec.BooleanValue LEADERBOARD_COMMAND;
+    public static final ModConfigSpec.BooleanValue SEEN_COMMAND;
     public static final ModConfigSpec.IntValue LEADERBOARD_SIZE;
     public static final ModConfigSpec.BooleanValue TPS_COMMAND;
     public static final ModConfigSpec.BooleanValue MAP_COMMAND;
@@ -28,6 +29,7 @@ public final class SoraConfig {
     public static final ModConfigSpec.IntValue EVENT_AVERAGE_WAIT;
     public static final ModConfigSpec.BooleanValue EVENT_BOSS_BAR;
     public static final ModConfigSpec.BooleanValue EVENT_SOUND;
+    public static final ModConfigSpec.BooleanValue EVENT_REQUIREMENTS;
     public static final ModConfigSpec.BooleanValue CHALLENGE_ENABLED;
     public static final ModConfigSpec.BooleanValue TREASURE_ENABLED;
 
@@ -50,6 +52,7 @@ public final class SoraConfig {
     public static final ModConfigSpec.BooleanValue WELCOME_BACK;
     public static final ModConfigSpec.BooleanValue WELCOME_ANNOUNCE;
     public static final ModConfigSpec.BooleanValue DEATH_POSITION;
+    public static final ModConfigSpec.IntValue GRAVE_MINUTES;
     public static final ModConfigSpec.BooleanValue ANNIVERSARY;
 
     public static final ModConfigSpec.BooleanValue AFK_ENABLED;
@@ -72,6 +75,8 @@ public final class SoraConfig {
     public static final ModConfigSpec.BooleanValue HOLIDAYS_ENABLED;
     public static final ModConfigSpec.BooleanValue BOUNTIES_ENABLED;
     public static final ModConfigSpec.BooleanValue HUNT_ENABLED;
+    public static final ModConfigSpec.BooleanValue PARTICLES_ENABLED;
+    public static final ModConfigSpec.BooleanValue CHEST_MENUS;
 
     public static final ModConfigSpec.BooleanValue LAG_ALERT;
     public static final ModConfigSpec.DoubleValue LAG_TPS;
@@ -97,6 +102,7 @@ public final class SoraConfig {
         b.comment("Changes to enabled commands apply after a server restart or /reload.").push("commands");
         STATS_COMMAND = b.define("stats", true);
         LEADERBOARD_COMMAND = b.define("leaderboard", true);
+        SEEN_COMMAND = b.comment("/seen <player>: when they were last online.").define("seen", true);
         LEADERBOARD_SIZE = b.comment("Number of players shown by /leaderboard.")
                 .defineInRange("leaderboard_size", 5, 1, 20);
         TPS_COMMAND = b.define("tps", true);
@@ -121,6 +127,9 @@ public final class SoraConfig {
                 .defineInRange("average_wait_minutes", 20, 1, 1440);
         EVENT_BOSS_BAR = b.comment("Show a boss bar with the time left.").define("boss_bar", true);
         EVENT_SOUND = b.comment("Play a sound when an event starts.").define("sound", true);
+        EVENT_REQUIREMENTS = b.comment("Each event waits for its min_players, min_world_days and min_server_level (set in its own file).",
+                        "Off: any event can happen from the first day, with a single player.")
+                .define("requirements", true);
         b.pop();
 
         b.comment("Daily challenge. The list is in config/sora/challenges.json.").push("challenge");
@@ -160,6 +169,9 @@ public final class SoraConfig {
 
         b.push("players");
         DEATH_POSITION = b.comment("Send players the position where they died, privately.").define("death_position", true);
+        GRAVE_MINUTES = b.comment("The player's name floats where they died, for this many minutes or until they come back",
+                        "for their things. 0: never.")
+                .defineInRange("grave_marker_minutes", 10, 0, 1440);
         ANNIVERSARY = b.comment("Celebrate each year since a player first joined.").define("anniversary", true);
         b.pop();
 
@@ -210,6 +222,14 @@ public final class SoraConfig {
                 .push("hunt");
         HUNT_ENABLED = b.define("enabled", true);
         b.pop();
+
+        b.comment("Particle effects players can wear with /particles. Effects in config/sora/particles.json.")
+                .push("particles");
+        PARTICLES_ENABLED = b.define("enabled", true);
+        b.pop();
+
+        CHEST_MENUS = b.comment("/particles, /leaderboard, /bounty and /goal open a chest to click in, instead of a list in chat.")
+                .define("chest_menus", true);
 
         b.push("lag_alert");
         LAG_ALERT = b.comment("Warn admins (in game and on Discord) when the server can't keep up.")
