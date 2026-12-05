@@ -5,6 +5,7 @@ import com.google.gson.JsonObject;
 import com.griffenders.sora.Sora;
 import com.griffenders.sora.config.DiscordConfig;
 import com.griffenders.sora.monitor.TickMonitor;
+import com.griffenders.sora.player.Names;
 import com.griffenders.sora.text.Lang;
 import com.griffenders.sora.text.Texts;
 import net.minecraft.advancements.DisplayInfo;
@@ -141,7 +142,7 @@ public final class DiscordRelay {
         if (enabled(DiscordConfig.JOIN_LEAVE)) {
             // vanilla counts disconnections: zero means this is the very first visit
             boolean first = player.getStats().getValue(Stats.CUSTOM.get(Stats.LEAVE_GAME)) == 0;
-            announce(text(first ? "sora.discord.first_join" : "sora.discord.join", "player", escape(player.getGameProfile().getName())),
+            announce(text(first ? "sora.discord.first_join" : "sora.discord.join", "player", escape(Names.of(player))),
                     player, JOIN_COLOR);
         }
     }
@@ -153,7 +154,7 @@ public final class DiscordRelay {
         }
         Long since = joinedAt.remove(player.getUUID());
         if (enabled(DiscordConfig.JOIN_LEAVE)) {
-            String name = escape(player.getGameProfile().getName());
+            String name = escape(Names.of(player));
             long session = since != null ? System.currentTimeMillis() - since : 0;
             announce(session >= MIN_SESSION_SHOWN_MS
                     ? text("sora.discord.leave_session", "player", name, "duration", Texts.duration(lang(), session))
@@ -167,7 +168,7 @@ public final class DiscordRelay {
             return;
         }
         ServerPlayer player = event.getPlayer();
-        String name = player.getGameProfile().getName();
+        String name = Names.of(player);
         JsonObject payload = message(escape(event.getRawText()));
         payload.addProperty("username", name);
         payload.addProperty("avatar_url", avatar(player));
@@ -200,7 +201,7 @@ public final class DiscordRelay {
         }
         String type = display.getType().name().toLowerCase(Locale.ROOT);
         announce(text("sora.discord.advancement." + type,
-                "player", escape(player.getGameProfile().getName()),
+                "player", escape(Names.of(player)),
                 "advancement", escape(Lang.render(display.getTitle(), lang()))), player, ADVANCEMENT_COLOR);
     }
 

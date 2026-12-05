@@ -118,7 +118,7 @@ public final class Afk {
         }
         player.refreshTabListName();
         if (SoraConfig.AFK_ANNOUNCE.get()) {
-            Texts.broadcast(player.server, "sora.afk.away", "player", player.getGameProfile().getName());
+            Texts.broadcast(player.server, "sora.afk.away", "player", Names.of(player));
         }
     }
 
@@ -127,7 +127,7 @@ public final class Afk {
         StatsTracker.resume(player.getUUID());
         player.refreshTabListName();
         if (SoraConfig.AFK_ANNOUNCE.get()) {
-            Texts.broadcast(player.server, "sora.afk.back", "player", player.getGameProfile().getName());
+            Texts.broadcast(player.server, "sora.afk.back", "player", Names.of(player));
         }
     }
 

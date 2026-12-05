@@ -4,6 +4,7 @@ import com.griffenders.sora.Sora;
 import com.griffenders.sora.compat.FtbQuests;
 import com.griffenders.sora.config.SoraConfig;
 import com.griffenders.sora.discord.DiscordRelay;
+import com.griffenders.sora.player.Names;
 import com.griffenders.sora.stats.PlayerStats;
 import com.griffenders.sora.stats.StatsData;
 import com.griffenders.sora.stats.StatsTracker;
@@ -49,13 +50,13 @@ public final class Titles {
         public Condition() {
         }
 
-        static Condition hours(int hours) {
+        public static Condition hours(int hours) {
             Condition c = new Condition();
             c.playtimeHours = hours;
             return c;
         }
 
-        static Condition advancements(int count) {
+        public static Condition advancements(int count) {
             Condition c = new Condition();
             c.advancements = count;
             return c;
@@ -135,6 +136,15 @@ public final class Titles {
                 && (c.quest == null || FtbQuests.isCompleted(player, c.quest));
     }
 
+    /** True when one of the conditions is met, or when there are none. */
+    public static boolean anyMet(List<Condition> conditions, ServerPlayer player) {
+        if (conditions.isEmpty()) {
+            return true;
+        }
+        PlayerStats stats = StatsData.get(player.server).get(player.getUUID()).orElse(null);
+        return stats != null && conditions.stream().anyMatch(c -> met(c, player, stats));
+    }
+
     private static int reached(ServerPlayer player, PlayerStats stats) {
         int best = -1;
         for (int i = 0; i < settings.tiers.size(); i++) {
@@ -194,7 +204,7 @@ public final class Titles {
         if (held < 0 || !announce || !SoraConfig.TITLES_ANNOUNCE.get()) {
             return;
         }
-        String name = player.getGameProfile().getName();
+        String name = Names.of(player);
         Object title = Msg.localized(tier::name);
         Texts.broadcast(player.server, new Msg("sora.title.promoted", "player", name, "title", title)::in);
         DiscordRelay.title(new Msg("sora.discord.title", "player", name, "title", title).plain(DiscordRelay.lang()), player);
@@ -209,7 +219,7 @@ public final class Titles {
         server.getPlayerList().getPlayers().forEach(Titles::refresh);
     }
 
-    private static Optional<MutableComponent> prefix(ServerPlayer player) {
+    public static Optional<MutableComponent> prefix(ServerPlayer player) {
         if (!enabled()) {
             return Optional.empty();
         }
@@ -219,26 +229,13 @@ public final class Titles {
                 .map(tier -> Texts.format(settings.prefix, "title", Texts.format(tier.name(Lang.server()))).copy());
     }
 
-    @SubscribeEvent
-    static void onNameFormat(PlayerEvent.NameFormat event) {
-        if (SoraConfig.TITLES_IN_CHAT.get() && event.getEntity() instanceof ServerPlayer player) {
-            prefix(player).ifPresent(prefix -> event.setDisplayname(prefix.append(event.getDisplayname())));
-        }
-    }
-
-    @SubscribeEvent
-    static void onTabListName(PlayerEvent.TabListNameFormat event) {
-        if (SoraConfig.TITLES_IN_TAB.get() && event.getEntity() instanceof ServerPlayer player) {
-            Component name = event.getDisplayName() != null
-                    ? event.getDisplayName()
-                    : Component.literal(player.getGameProfile().getName());
-            prefix(player).ifPresent(prefix -> event.setDisplayName(prefix.append(name)));
-        }
-    }
-
     /** "15 h played or 35 advancements", for /rank. */
     public static String describe(Tier tier, String lang) {
-        return tier.unlock.stream()
+        return describe(tier.unlock, lang);
+    }
+
+    public static String describe(List<Condition> conditions, String lang) {
+        return conditions.stream()
                 .map(c -> describe(c, lang))
                 .collect(Collectors.joining(Lang.get(lang, "sora.rank.or")));
     }

@@ -30,7 +30,7 @@ public final class Welcome {
         if (!(event.getEntity() instanceof ServerPlayer player)) {
             return;
         }
-        String name = player.getGameProfile().getName();
+        String name = Names.of(player);
         boolean first = player.getStats().getValue(Stats.CUSTOM.get(Stats.LEAVE_GAME)) == 0;
         if (first ? SoraConfig.WELCOME_FIRST.get() : SoraConfig.WELCOME_BACK.get()) {
             Texts.send(player, first ? "sora.welcome.first" : "sora.welcome.back", "player", name);
@@ -69,7 +69,7 @@ public final class Welcome {
         stats.setAnniversaryYear(today.getYear());
         data.setDirty();
 
-        String name = player.getGameProfile().getName();
+        String name = Names.of(player);
         Texts.broadcast(player.server, lang -> Texts.tr(lang, "sora.anniversary", "player", name, "years", years));
         String lang = DiscordRelay.lang();
         DiscordRelay.event(Texts.plain(Lang.get(lang, "sora.discord.anniversary"), "player", name, "years", years), player);

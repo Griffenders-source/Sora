@@ -3,6 +3,7 @@ package com.griffenders.sora.hunt;
 import com.griffenders.sora.Announcements;
 import com.griffenders.sora.Sora;
 import com.griffenders.sora.config.SoraConfig;
+import com.griffenders.sora.player.Names;
 import com.griffenders.sora.text.Lang;
 import com.griffenders.sora.text.Msg;
 import com.griffenders.sora.text.Texts;
@@ -239,7 +240,7 @@ public final class Hunt {
         if (finder.isEmpty() || Places.stacksIn(level, pos) >= data.stacks) {
             return;
         }
-        String name = finder.get().getGameProfile().getName();
+        String name = Names.of(finder.get());
         int found = data.step + 1;
         int steps = data.route.size();
         if (data.isLastStep()) {
