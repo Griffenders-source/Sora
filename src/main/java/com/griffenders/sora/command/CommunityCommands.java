@@ -1,11 +1,14 @@
 package com.griffenders.sora.command;
 
 import com.griffenders.sora.Sora;
+import com.griffenders.sora.board.Holograms;
 import com.griffenders.sora.board.Leaderboards;
 import com.griffenders.sora.bounty.Bounties;
 import com.griffenders.sora.config.SoraConfig;
 import com.griffenders.sora.goal.CommunityGoals;
 import com.griffenders.sora.hunt.Hunt;
+import com.griffenders.sora.menu.BountyMenu;
+import com.griffenders.sora.menu.GoalMenu;
 import com.griffenders.sora.stats.Ranking;
 import com.griffenders.sora.text.Texts;
 import com.mojang.brigadier.CommandDispatcher;
@@ -16,9 +19,11 @@ import net.minecraft.commands.Commands;
 import net.minecraft.commands.SharedSuggestionProvider;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.Display;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.event.RegisterCommandsEvent;
+import org.jetbrains.annotations.Nullable;
 
 import java.util.List;
 import java.util.Optional;
@@ -26,6 +31,7 @@ import java.util.Optional;
 @EventBusSubscriber(modid = Sora.MOD_ID)
 public final class CommunityCommands {
     private static final double BOARD_REMOVE_RADIUS = 5;
+    private static final double HOLOGRAM_RADIUS = 5;
 
     private CommunityCommands() {
     }
@@ -72,13 +78,42 @@ public final class CommunityCommands {
                                                 Ranking.available().stream().map(r -> r.id), builder))
                                         .executes(ctx -> createBoard(ctx.getSource(), StringArgumentType.getString(ctx, "ranking")))))
                         .then(Commands.literal("remove").executes(ctx -> removeBoard(ctx.getSource())))
-                        .then(Commands.literal("list").executes(ctx -> listBoards(ctx.getSource())))));
+                        .then(Commands.literal("list").executes(ctx -> listBoards(ctx.getSource()))))
+                .then(Commands.literal("hologram")
+                        .then(Commands.literal("add").then(Commands.argument("text", StringArgumentType.greedyString())
+                                .executes(ctx -> {
+                                    Holograms.create(ctx.getSource().getPlayerOrException(), StringArgumentType.getString(ctx, "text"));
+                                    Texts.reply(ctx.getSource(), "sora.admin.done");
+                                    return 1;
+                                })))
+                        .then(Commands.literal("edit").then(Commands.argument("text", StringArgumentType.greedyString())
+                                .executes(ctx -> editHologram(ctx.getSource(), StringArgumentType.getString(ctx, "text")))))
+                        .then(Commands.literal("remove").executes(ctx -> editHologram(ctx.getSource(), null)))));
+    }
+
+    private static int editHologram(CommandSourceStack source, @Nullable String text) throws CommandSyntaxException {
+        Optional<Display.TextDisplay> hologram = Holograms.closest(source.getPlayerOrException(), HOLOGRAM_RADIUS);
+        if (hologram.isEmpty()) {
+            Texts.fail(source, "sora.hologram.none_near", "radius", (int) HOLOGRAM_RADIUS);
+            return 0;
+        }
+        if (text == null) {
+            hologram.get().discard();
+        } else {
+            hologram.get().setText(Holograms.text(text));
+        }
+        Texts.reply(source, "sora.admin.done");
+        return 1;
     }
 
     private static int goal(CommandSourceStack source) {
         if (!CommunityGoals.enabled()) {
             Texts.fail(source, "sora.goal.disabled");
             return 0;
+        }
+        if (source.getPlayer() != null && SoraConfig.CHEST_MENUS.get()) {
+            GoalMenu.open(source.getPlayer());
+            return 1;
         }
         List<Component> lines = CommunityGoals.status(source.getServer(), Texts.language(source), source.getPlayer());
         lines.forEach(line -> source.sendSuccess(() -> line, false));
@@ -103,6 +138,10 @@ public final class CommunityCommands {
         if (!SoraConfig.BOUNTIES_ENABLED.get()) {
             Texts.send(player, "sora.bounty.disabled");
             return 0;
+        }
+        if (SoraConfig.CHEST_MENUS.get() && !Bounties.progress(player).isEmpty()) {
+            BountyMenu.open(player);
+            return 1;
         }
         List<Component> lines = Bounties.status(player);
         if (lines.isEmpty()) {

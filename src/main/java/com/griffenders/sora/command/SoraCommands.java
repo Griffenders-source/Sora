@@ -2,9 +2,9 @@ package com.griffenders.sora.command;
 
 import com.griffenders.sora.Sora;
 import com.griffenders.sora.config.SoraConfig;
+import com.griffenders.sora.menu.LeaderboardMenu;
 import com.griffenders.sora.map.MapMarkers;
 import com.griffenders.sora.monitor.TickMonitor;
-import com.griffenders.sora.stats.BotImport;
 import com.griffenders.sora.stats.PlayerStats;
 import com.griffenders.sora.stats.Ranking;
 import com.griffenders.sora.stats.StatsData;
@@ -33,8 +33,6 @@ import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.event.RegisterCommandsEvent;
 import org.jetbrains.annotations.Nullable;
 
-import java.io.IOException;
-import java.nio.file.NoSuchFileException;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
@@ -60,10 +58,24 @@ public final class SoraCommands {
                             .suggests((ctx, builder) -> SharedSuggestionProvider.suggest(knownNames(ctx), builder))
                             .executes(ctx -> stats(ctx.getSource(), StringArgumentType.getString(ctx, "player")))));
         }
+        if (SoraConfig.SEEN_COMMAND.get()) {
+            dispatcher.register(Commands.literal("seen")
+                    .requires(src -> Permissions.has(src, Permissions.SEEN))
+                    .then(Commands.argument("player", StringArgumentType.word())
+                            .suggests((ctx, builder) -> SharedSuggestionProvider.suggest(knownNames(ctx), builder))
+                            .executes(ctx -> seen(ctx.getSource(), StringArgumentType.getString(ctx, "player")))));
+        }
         if (SoraConfig.LEADERBOARD_COMMAND.get()) {
             LiteralArgumentBuilder<CommandSourceStack> leaderboard = Commands.literal("leaderboard")
                     .requires(src -> Permissions.has(src, Permissions.LEADERBOARD))
-                    .executes(ctx -> leaderboard(ctx.getSource(), Ranking.PLAYTIME));
+                    .executes(ctx -> {
+                        if (ctx.getSource().getEntity() instanceof ServerPlayer player
+                                && StatsTracker.enabled() && SoraConfig.CHEST_MENUS.get()) {
+                            LeaderboardMenu.open(player);
+                            return 1;
+                        }
+                        return leaderboard(ctx.getSource(), Ranking.PLAYTIME);
+                    });
             for (Ranking ranking : Ranking.available()) {
                 leaderboard.then(Commands.literal(ranking.id).executes(ctx -> leaderboard(ctx.getSource(), ranking)));
             }
@@ -83,10 +95,7 @@ public final class SoraCommands {
         dispatcher.register(Commands.literal("sora")
                 .requires(src -> Permissions.has(src, Permissions.ADMIN))
                 .executes(ctx -> version(ctx.getSource()))
-                .then(Commands.literal("reload").executes(ctx -> reload(ctx.getSource())))
-                .then(Commands.literal("import").then(Commands.literal("bot")
-                        .then(Commands.argument("folder", StringArgumentType.greedyString())
-                                .executes(ctx -> importBot(ctx.getSource(), StringArgumentType.getString(ctx, "folder")))))));
+                .then(Commands.literal("reload").executes(ctx -> reload(ctx.getSource()))));
     }
 
     static List<String> knownNames(CommandContext<CommandSourceStack> ctx) {
@@ -148,6 +157,21 @@ public final class SoraCommands {
         return 1;
     }
 
+    private static int seen(CommandSourceStack source, String name) {
+        Map.Entry<UUID, PlayerStats> entry = findStats(source, name, "sora.stats.console");
+        if (entry == null) {
+            return 0;
+        }
+        String player = entry.getValue().name();
+        if (source.getServer().getPlayerList().getPlayer(entry.getKey()) != null) {
+            Texts.reply(source, "sora.seen.online", "player", player);
+        } else {
+            long ago = System.currentTimeMillis() - entry.getValue().lastSeen();
+            Texts.reply(source, "sora.seen.ago", "player", player, "duration", Texts.duration(Texts.language(source), ago));
+        }
+        return 1;
+    }
+
     private static int leaderboard(CommandSourceStack source, Ranking ranking) {
         if (!StatsTracker.enabled()) {
             Texts.fail(source, "sora.stats.disabled");
@@ -202,31 +226,6 @@ public final class SoraCommands {
                 .orElse("?");
         Texts.reply(source, "sora.version", "version", version);
         return 1;
-    }
-
-    /** The folder is relative to the server's own folder, e.g. ../BotDiscord */
-    private static int importBot(CommandSourceStack source, String folder) {
-        BotImport.Result result;
-        try {
-            result = BotImport.run(source.getServer(), source.getServer().getServerDirectory().resolve(folder.trim()));
-        } catch (NoSuchFileException e) {
-            Texts.fail(source, "sora.import.not_found", "folder", e.getMessage());
-            return 0;
-        } catch (IOException e) {
-            Texts.fail(source, "sora.import.failed", "error", e.getMessage());
-            return 0;
-        } catch (RuntimeException e) {
-            // a file that is not what we expect, not a wrong path: worth the stack trace
-            Sora.LOGGER.warn("Bot import failed", e);
-            Texts.fail(source, "sora.import.failed", "error", e.getMessage());
-            return 0;
-        }
-        Texts.reply(source, "sora.import.done", "players", result.players(), "places", result.places());
-        if (!result.unknownPlayers().isEmpty()) {
-            Texts.reply(source, "sora.import.unknown", "players", String.join(", ", result.unknownPlayers()));
-        }
-        Titles.refreshAll(source.getServer());
-        return result.players() + result.places();
     }
 
     private static int reload(CommandSourceStack source) {

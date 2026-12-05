@@ -43,7 +43,7 @@ public final class WeeklySummary {
     private static final long SHOWN_ON_JOIN_FOR_MS = TimeUnit.DAYS.toMillis(7);
     private static final long MIN_PLAYTIME_MS = TimeUnit.MINUTES.toMillis(1);
 
-    private record Week(String name, long playtime, int deaths, int advancements, int quests, int challenges, int treasures) {
+    private record Week(UUID player, String name, long playtime, int deaths, int advancements, int quests, int challenges, int treasures) {
         double score() {
             return playtime / (double) TimeUnit.HOURS.toMillis(1) * SoraConfig.SCORE_HOUR.get()
                     + quests * SoraConfig.SCORE_QUEST.get()
@@ -115,7 +115,7 @@ public final class WeeklySummary {
             if (playtime < MIN_PLAYTIME_MS) {
                 continue;
             }
-            weeks.add(new Week(s.name(), playtime,
+            weeks.add(new Week(uuid, s.name(), playtime,
                     s.deaths() - before.deaths(),
                     s.advancements() - before.advancements(),
                     Math.max(0, s.quests() - before.quests()),
@@ -141,6 +141,9 @@ public final class WeeklySummary {
         String lang = DiscordRelay.lang();
         DiscordRelay.summary(Texts.plain(Lang.get(lang, "sora.summary.title")),
                 lines(data.last, lang).stream().map(m -> m.plain(lang)).collect(Collectors.joining("\n")));
+        Tournament.award(server, weeks.stream()
+                .map(w -> new Tournament.Entry(w.player(), w.name(), w.playtime(), w.score()))
+                .toList());
         return true;
     }
 

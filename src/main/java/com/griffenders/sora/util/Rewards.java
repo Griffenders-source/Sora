@@ -128,6 +128,12 @@ public final class Rewards {
         Texts.send(player, "sora.reward", "items", describe(loot), "levels", levels);
     }
 
+    /** The same, and the admin's commands for this reward. */
+    public static void grant(ServerPlayer player, List<ItemStack> loot, int levels, List<String> commands) {
+        grant(player, loot, levels);
+        ConsoleCommands.run(player.server, commands, player);
+    }
+
     /** Item names stay translatable, so each player's game shows them in their own language. */
     public static Component describe(List<ItemStack> stacks) {
         MutableComponent out = Component.empty();

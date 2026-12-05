@@ -4,6 +4,8 @@ import com.griffenders.sora.Announcements;
 import com.griffenders.sora.Sora;
 import com.griffenders.sora.challenge.DailyChallenge.Challenge;
 import com.griffenders.sora.config.SoraConfig;
+import com.griffenders.sora.player.Names;
+import com.griffenders.sora.progress.ServerProgress;
 import com.griffenders.sora.text.Lang;
 import com.griffenders.sora.text.Msg;
 import com.griffenders.sora.text.Texts;
@@ -46,6 +48,8 @@ public final class Bounties {
         public int contracts = 3;
         public int rewardRolls = 2;
         public int rewardXpLevels = 10;
+        /** Run for each rewarded player, {player} being their name. */
+        public List<String> rewardCommands = List.of();
         public List<Rewards.Entry> rewards = Rewards.rare();
         public List<Challenge> pool = List.of(
                 new Challenge("undead", "minecraft.killed:minecraft.zombie", 150, "Kill 150 zombies", "Abattre 150 zombies"),
@@ -144,12 +148,13 @@ public final class Bounties {
     private static void complete(MinecraftServer server, BountyData data, ServerPlayer player, Challenge contract) {
         data.done.computeIfAbsent(player.getUUID(), u -> new HashSet<>()).add(contract.id);
         data.setDirty();
-        String name = player.getGameProfile().getName();
+        String name = Names.of(player);
         Object contractName = Msg.localized(contract::name);
         Announcements.post(server,
                 new Msg("sora.bounty.done", "player", name, "contract", contractName),
                 new Msg("sora.discord.bounty_done", "player", name, "contract", contractName), player);
-        Rewards.grant(player, Rewards.roll(settings.rewards, settings.rewardRolls, player.getRandom()), settings.rewardXpLevels);
+        ServerProgress.add(player.server, ServerProgress.points().bounty);
+        Rewards.grant(player, Rewards.roll(settings.rewards, settings.rewardRolls, player.getRandom()), settings.rewardXpLevels, settings.rewardCommands);
     }
 
     private static int percent(ServerPlayer player, BountyData data, Challenge contract) {
@@ -159,6 +164,24 @@ public final class Bounties {
         }
         int value = player.getStats().getValue(contract.stat().orElseThrow()) - baseline;
         return (int) Math.min(100, value * 100L / contract.goal);
+    }
+
+    public record Progress(String name, int percent, boolean done) {
+    }
+
+    /** Each contract of the week with how far the player is, for the /bounty menu. */
+    public static List<Progress> progress(ServerPlayer player) {
+        String lang = Lang.of(player);
+        BountyData data = BountyData.get(player.server);
+        return current(player.server).stream()
+                .map(c -> data.isDone(player.getUUID(), c.id)
+                        ? new Progress(c.name(lang), 100, true)
+                        : new Progress(c.name(lang), percent(player, data, c), false))
+                .toList();
+    }
+
+    public static long millisLeft() {
+        return Duration.between(LocalDateTime.now(), weekStart().plusWeeks(1).atStartOfDay()).toMillis();
     }
 
     /** The contracts with the player's progress, for /bounty. Empty when there are none. */

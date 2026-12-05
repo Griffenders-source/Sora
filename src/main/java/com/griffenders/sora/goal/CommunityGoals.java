@@ -3,6 +3,7 @@ package com.griffenders.sora.goal;
 import com.griffenders.sora.Announcements;
 import com.griffenders.sora.Sora;
 import com.griffenders.sora.config.SoraConfig;
+import com.griffenders.sora.progress.ServerProgress;
 import com.griffenders.sora.stats.PlayerStats;
 import com.griffenders.sora.stats.StatsData;
 import com.griffenders.sora.stats.StatsTracker;
@@ -91,7 +92,7 @@ public final class CommunityGoals {
             return Lang.pick(name, lang, id);
         }
 
-        boolean delivers() {
+        public boolean delivers() {
             return DELIVER.equals(type);
         }
 
@@ -120,6 +121,8 @@ public final class CommunityGoals {
         public long minContribution = 1;
         public List<Rewards.Roll> rewards = List.of(new Rewards.Roll(2, Rewards.rare()));
         public int rewardXpLevels = 10;
+        /** Run for each rewarded player, {player} being their name. */
+        public List<String> rewardCommands = List.of();
         public List<Goal> goals = List.of(
                 Goal.deliver("granary", "minecraft:wheat", 3000, "Fill the granary: 3000 wheat", "Remplir le grenier : 3000 blés"),
                 Goal.deliver("lumber", "#minecraft:logs", 3000, "Stock the lumber yard: 3000 logs", "Remplir la scierie : 3000 bûches"),
@@ -273,6 +276,7 @@ public final class CommunityGoals {
     }
 
     private static void complete(MinecraftServer server, GoalsData data, Goal goal) {
+        ServerProgress.add(server, ServerProgress.points().goal);
         List<UUID> participants = participants(data, goal);
         for (UUID uuid : participants) {
             ServerPlayer player = server.getPlayerList().getPlayer(uuid);
@@ -307,7 +311,7 @@ public final class CommunityGoals {
     }
 
     private static void reward(ServerPlayer player) {
-        Rewards.grant(player, Rewards.roll(settings.rewards, player.getRandom()), settings.rewardXpLevels);
+        Rewards.grant(player, Rewards.roll(settings.rewards, player.getRandom()), settings.rewardXpLevels, settings.rewardCommands);
     }
 
     /** "Alex (120), Sam (80)": the biggest helpers so far. */

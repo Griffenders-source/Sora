@@ -5,6 +5,8 @@ import com.griffenders.sora.Sora;
 import com.griffenders.sora.config.SoraConfig;
 import com.griffenders.sora.discord.DiscordRelay;
 import com.griffenders.sora.event.EventsData;
+import com.griffenders.sora.player.Names;
+import com.griffenders.sora.progress.ServerProgress;
 import com.griffenders.sora.stats.StatsTracker;
 import com.griffenders.sora.text.Lang;
 import com.griffenders.sora.text.Msg;
@@ -66,6 +68,8 @@ public final class DailyChallenge {
     public static class Settings {
         public int rewardRolls = 2;
         public int rewardXpLevels = 5;
+        /** Run for each rewarded player, {player} being their name. */
+        public List<String> rewardCommands = List.of();
         public List<Rewards.Entry> rewards = Rewards.good();
         public List<Challenge> challenges = List.of(
                 new Challenge("skeletons", "minecraft.killed:minecraft.skeleton", 40, "Kill 40 skeletons", "Abattre 40 squelettes"),
@@ -172,10 +176,11 @@ public final class DailyChallenge {
             data.weekChallenges.merge(player.getUUID(), 1, Integer::sum);
             data.setDirty();
 
-            String name = player.getGameProfile().getName();
+            String name = Names.of(player);
             Announcements.post(server, new Msg("sora.challenge.done", "player", name),
                     new Msg("sora.discord.challenge_done", "player", name, "challenge", Msg.localized(challenge::name)), player);
-            Rewards.grant(player, Rewards.roll(settings.rewards, settings.rewardRolls, player.getRandom()), settings.rewardXpLevels);
+            ServerProgress.add(player.server, ServerProgress.points().challenge);
+            Rewards.grant(player, Rewards.roll(settings.rewards, settings.rewardRolls, player.getRandom()), settings.rewardXpLevels, settings.rewardCommands);
         }
     }
 
