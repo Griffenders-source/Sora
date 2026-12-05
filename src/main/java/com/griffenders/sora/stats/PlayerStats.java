@@ -74,21 +74,6 @@ public final class PlayerStats {
         return playtimeMs;
     }
 
-    /**
-     * Takes counters kept somewhere else for the same player. Both may have counted the same
-     * sessions, so the larger value wins rather than the sum: importing twice changes nothing.
-     */
-    void merge(long playtimeMs, int deaths, int advancements, int sessions, long firstSeen, long lastSeen) {
-        this.playtimeMs = Math.max(this.playtimeMs, playtimeMs);
-        this.deaths = Math.max(this.deaths, deaths);
-        this.advancements = Math.max(this.advancements, advancements);
-        this.sessions = Math.max(this.sessions, sessions);
-        if (firstSeen > 0) {
-            this.firstSeen = Math.min(this.firstSeen, firstSeen);
-        }
-        this.lastSeen = Math.max(this.lastSeen, lastSeen);
-    }
-
     CompoundTag save() {
         CompoundTag tag = new CompoundTag();
         tag.putString("name", name);
