@@ -88,6 +88,13 @@ public final class Places {
         }
     }
 
+    /** Breaks the chest, letting what is still inside drop. */
+    public static void spillChest(ServerLevel level, BlockPos pos) {
+        if (level.getBlockEntity(pos) instanceof ChestBlockEntity) {
+            level.destroyBlock(pos, false);
+        }
+    }
+
     /** 0 = east, then clockwise: 2 = south, 4 = west, 6 = north. Translated by sora.direction.N */
     public static int direction(BlockPos from, BlockPos to) {
         // +x is east and +z is south, so the angle already turns clockwise

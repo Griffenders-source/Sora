@@ -4,6 +4,7 @@ import com.griffenders.sora.Sora;
 import com.griffenders.sora.event.Events;
 import com.griffenders.sora.event.EventsData;
 import com.griffenders.sora.event.SoraEvent;
+import com.griffenders.sora.player.Names;
 import com.griffenders.sora.text.Lang;
 import com.griffenders.sora.text.Msg;
 import com.griffenders.sora.util.Places;
@@ -41,8 +42,8 @@ import java.util.Optional;
 import java.util.UUID;
 
 /**
- * A chest guarded by tougher monsters appears next to a structure. The first player to
- * take something from it ends the event.
+ * A chest guarded by tougher monsters appears next to a structure, at the top of a ruined
+ * tower unless that is turned off. The first player to take something from it ends the event.
  */
 public class CursedDungeon extends SoraEvent<CursedDungeon.Settings> {
     public static class Settings extends SoraEvent.Settings {
@@ -63,13 +64,33 @@ public class CursedDungeon extends SoraEvent<CursedDungeon.Settings> {
         public List<Rewards.Roll> loot = List.of(
                 new Rewards.Roll(4, Rewards.rare()),
                 new Rewards.Roll(1, Rewards.legendary()));
+        public Tower tower = new Tower();
 
         Settings() {
+            minWorldDays = 10;
             durationMinutes = 120;
         }
     }
 
+    public static class Tower {
+        /** Off: only the chest, on the ground. */
+        public boolean enabled = true;
+        /** Half the width: 3 makes a 7 by 7 tower. */
+        public int radius = 3;
+        public int height = 9;
+        /** Picked at random for each block, so a few cracked and mossy ones make it look old. */
+        public List<String> wallBlocks = List.of(
+                "minecraft:stone_bricks", "minecraft:stone_bricks", "minecraft:mossy_stone_bricks",
+                "minecraft:cracked_stone_bricks", "minecraft:cobblestone");
+        public List<String> floorBlocks = List.of("minecraft:cobblestone", "minecraft:mossy_cobblestone");
+        public int roofGuardians = 2;
+        public List<String> roofGuardianTypes = List.of("minecraft:skeleton", "minecraft:stray");
+        /** False leaves the tower standing for good once the event is over. */
+        public boolean removeAfter = true;
+    }
+
     private final List<UUID> guards = new ArrayList<>();
+    private boolean towerComesDown;
     private int stacks;
     private boolean looted;
     private String looter;
@@ -93,14 +114,25 @@ public class CursedDungeon extends SoraEvent<CursedDungeon.Settings> {
         }
         BlockPos from = players.get(random.nextInt(players.size())).blockPosition();
         BlockPos structure = findStructure(level, from).orElseThrow(() -> new CannotStart("no_structure"));
-        BlockPos pos = Places.dryGroundNear(level, structure.getX() + 3, structure.getZ() + 3, 12, 8, random)
-                .orElseThrow(() -> new CannotStart("no_ground"));
-
         List<ItemStack> items = Rewards.roll(settings.loot, random);
-        Component name = Component.literal(Lang.get(Lang.server(), "sora.event.cursed_dungeon.chest"));
-        if (items.isEmpty() || !Places.placeChest(level, pos, name, items)) {
+        if (items.isEmpty()) {
             throw new CannotStart("chest_failed");
         }
+        DungeonTower tower = settings.tower.enabled
+                ? DungeonTower.build(level, structure.getX(), structure.getZ(), settings.tower, random).orElse(null)
+                : null;
+        if (settings.tower.enabled && tower == null) {
+            Sora.LOGGER.info("No room for the cursed tower near {}, the chest stays on the ground", structure.toShortString());
+        }
+        BlockPos pos = tower != null
+                ? tower.inside
+                : Places.dryGroundNear(level, structure.getX() + 3, structure.getZ() + 3, 12, 8, random)
+                        .orElseThrow(() -> new CannotStart("no_ground"));
+        Component name = Component.literal(Lang.get(Lang.server(), "sora.event.cursed_dungeon.chest"));
+        if (!Places.placeChest(level, pos, name, items)) {
+            throw new CannotStart("chest_failed");
+        }
+        towerComesDown = tower != null && settings.tower.removeAfter;
         EventsData data = EventsData.get(server);
         data.eventChest = pos;
         data.setDirty();
@@ -109,7 +141,14 @@ public class CursedDungeon extends SoraEvent<CursedDungeon.Settings> {
         looted = false;
         looter = null;
         location = pos;
-        spawnGuardians(level, pos, random);
+        guards.clear();
+        if (tower != null) {
+            int spread = tower.radius - 1;
+            spawnGuardians(level, settings.guardianTypes, settings.guardians, tower.inside, spread, random);
+            spawnGuardians(level, settings.tower.roofGuardianTypes, settings.tower.roofGuardians, tower.roof, spread, random);
+        } else {
+            spawnGuardians(level, settings.guardianTypes, settings.guardians, pos.above(), 4, random);
+        }
         return new Msg("sora.event.at", "x", pos.getX(), "y", pos.getY(), "z", pos.getZ());
     }
 
@@ -140,9 +179,8 @@ public class CursedDungeon extends SoraEvent<CursedDungeon.Settings> {
         return Optional.empty();
     }
 
-    private void spawnGuardians(ServerLevel level, BlockPos pos, RandomSource random) {
-        guards.clear();
-        List<EntityType<?>> types = settings.guardianTypes.stream()
+    private void spawnGuardians(ServerLevel level, List<String> typeIds, int count, BlockPos center, int spread, RandomSource random) {
+        List<EntityType<?>> types = typeIds.stream()
                 .map(ResourceLocation::tryParse)
                 .filter(Objects::nonNull)
                 .flatMap(id -> BuiltInRegistries.ENTITY_TYPE.getOptional(id).stream())
@@ -151,12 +189,13 @@ public class CursedDungeon extends SoraEvent<CursedDungeon.Settings> {
             return;
         }
         Component name = Component.literal(Lang.get(Lang.server(), "sora.event.cursed_dungeon.guardian"));
-        for (int i = 0; i < settings.guardians; i++) {
+        for (int i = 0; i < count; i++) {
             Entity entity = types.get(random.nextInt(types.size())).create(level);
             if (!(entity instanceof Mob mob)) {
                 continue;
             }
-            mob.moveTo(pos.getX() + random.nextInt(9) - 4 + 0.5, pos.getY() + 1, pos.getZ() + random.nextInt(9) - 4 + 0.5, random.nextFloat() * 360, 0);
+            mob.moveTo(center.getX() + random.nextInt(spread * 2 + 1) - spread + 0.5, center.getY(),
+                    center.getZ() + random.nextInt(spread * 2 + 1) - spread + 0.5, random.nextFloat() * 360, 0);
             mob.setPersistenceRequired();
             mob.setCustomName(name);
             settings.guardianEquipment.forEach((slot, item) -> {
@@ -187,7 +226,7 @@ public class CursedDungeon extends SoraEvent<CursedDungeon.Settings> {
         int left = Places.stacksIn(level, location);
         if (left < stacks) {
             looted = true;
-            looter = Places.nearestPlayer(level, location, 16).map(p -> p.getGameProfile().getName()).orElse(null);
+            looter = Places.nearestPlayer(level, location, 16).map(p -> Names.of(p)).orElse(null);
             Events.endSoon();
         }
     }
@@ -202,7 +241,10 @@ public class CursedDungeon extends SoraEvent<CursedDungeon.Settings> {
             }
         }
         guards.clear();
-        if (location != null && !looted) {
+        if (location != null && towerComesDown && looted) {
+            // the floor under it is about to go, what the looter left falls to the ground
+            Places.spillChest(level, location);
+        } else if (location != null && !looted) {
             Places.removeChest(level, location);
         }
         EventsData data = EventsData.get(server);

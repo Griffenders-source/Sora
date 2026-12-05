@@ -197,7 +197,9 @@ public final class Holidays {
         }
         SoraEvent<?> event = Events.byId(holiday.event).orElse(null);
         if (event == null) {
-            Sora.LOGGER.warn("holidays.json: unknown event '{}' for {}", holiday.event, holiday.id);
+            if (!Events.waitsForMods(holiday.event)) {
+                Sora.LOGGER.warn("holidays.json: unknown event '{}' for {}", holiday.event, holiday.id);
+            }
             data.markDone("event:" + holiday.id + ":" + date);
             return;
         }

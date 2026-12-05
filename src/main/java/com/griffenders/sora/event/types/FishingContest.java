@@ -1,6 +1,7 @@
 package com.griffenders.sora.event.types;
 
 import com.griffenders.sora.event.SoraEvent;
+import com.griffenders.sora.player.Names;
 import com.griffenders.sora.text.Msg;
 import com.griffenders.sora.text.Texts;
 import com.griffenders.sora.util.Rewards;
@@ -21,6 +22,7 @@ public class FishingContest extends SoraEvent<FishingContest.Settings> {
         public List<Rewards.Entry> rewards = Rewards.rare();
 
         Settings() {
+            minPlayers = 2;
             durationMinutes = 30;
         }
     }
@@ -63,9 +65,9 @@ public class FishingContest extends SoraEvent<FishingContest.Settings> {
             return new Msg("sora.event.fishing_contest.nobody");
         }
         List<ItemStack> loot = Rewards.roll(settings.rewards, settings.rewardRolls, best.getRandom());
-        Rewards.grant(best, loot, settings.rewardXpLevels);
+        Rewards.grant(best, loot, settings.rewardXpLevels, settings.rewardCommands);
         return new Msg("sora.event.fishing_contest.winner",
-                "player", best.getGameProfile().getName(),
+                "player", Names.of(best),
                 "count", bestCount,
                 "items", Rewards.describe(loot));
     }

@@ -3,6 +3,7 @@ package com.griffenders.sora.event.types;
 import com.griffenders.sora.event.SoraEvent;
 import com.griffenders.sora.text.Msg;
 import com.griffenders.sora.text.Texts;
+import com.griffenders.sora.util.ConsoleCommands;
 import com.griffenders.sora.util.Effects;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.protocol.game.ClientboundSoundPacket;
@@ -36,6 +37,7 @@ public class HauntedNight extends SoraEvent<HauntedNight.Settings> {
         public int rewardXpLevels = 4;
 
         Settings() {
+            minWorldDays = 3;
             durationMinutes = 9;
             weight = 6;
         }
@@ -96,6 +98,7 @@ public class HauntedNight extends SoraEvent<HauntedNight.Settings> {
     public Msg stop(MinecraftServer server) {
         for (ServerPlayer player : server.getPlayerList().getPlayers()) {
             player.giveExperienceLevels(settings.rewardXpLevels);
+            ConsoleCommands.run(server, settings.rewardCommands, player);
         }
         return Msg.NONE;
     }

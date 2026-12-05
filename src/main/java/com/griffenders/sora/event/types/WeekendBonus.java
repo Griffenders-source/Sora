@@ -12,6 +12,9 @@ import com.griffenders.sora.util.Weekdays;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.BossEvent;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.neoforge.event.entity.player.PlayerXpEvent;
 
 import java.time.DayOfWeek;
 import java.time.LocalDate;
@@ -20,6 +23,7 @@ import java.time.ZoneId;
 import java.util.List;
 
 /** Not random: every week at a fixed time, with a heads-up on Discord earlier that day. */
+@EventBusSubscriber(modid = Sora.MOD_ID)
 public class WeekendBonus extends SoraEvent<WeekendBonus.Settings> {
     public static final String ID = "weekend_bonus";
     private static final int EFFECT_REFRESH_SECONDS = 15;
@@ -32,6 +36,8 @@ public class WeekendBonus extends SoraEvent<WeekendBonus.Settings> {
         public int noticeHour = 12;
         public int xpLevels = 3;
         public int xpEveryMinutes = 15;
+        /** Experience from orbs is multiplied by this while the bonus runs. 1: unchanged. */
+        public double xpMultiplier = 2.0;
         public List<Effects.Entry> effects = List.of(new Effects.Entry("minecraft:luck", 0));
 
         Settings() {
@@ -56,7 +62,9 @@ public class WeekendBonus extends SoraEvent<WeekendBonus.Settings> {
 
     @Override
     public Msg intro() {
-        return new Msg("sora.event.weekend_bonus.intro", "levels", settings.xpLevels, "minutes", settings.xpEveryMinutes);
+        double xp = settings.xpMultiplier;
+        return new Msg("sora.event.weekend_bonus.intro", "levels", settings.xpLevels, "minutes", settings.xpEveryMinutes,
+                "xp", xp == Math.rint(xp) ? String.valueOf((long) xp) : String.valueOf(xp));
     }
 
     /** Called every second while players are online. */
@@ -105,5 +113,12 @@ public class WeekendBonus extends SoraEvent<WeekendBonus.Settings> {
     @Override
     public Msg stop(MinecraftServer server) {
         return new Msg("sora.event.weekend_bonus.end");
+    }
+
+    @SubscribeEvent
+    static void onXp(PlayerXpEvent.XpChange event) {
+        if (Events.current() instanceof WeekendBonus bonus && event.getAmount() > 0 && bonus.settings.xpMultiplier != 1) {
+            event.setAmount((int) Math.round(event.getAmount() * Math.max(0, bonus.settings.xpMultiplier)));
+        }
     }
 }

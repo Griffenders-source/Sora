@@ -1,6 +1,7 @@
 package com.griffenders.sora.event.types;
 
 import com.griffenders.sora.event.SoraEvent;
+import com.griffenders.sora.player.Names;
 import com.griffenders.sora.text.Msg;
 import com.griffenders.sora.text.Texts;
 import com.griffenders.sora.util.Effects;
@@ -35,6 +36,7 @@ public class BloodMoon extends SoraEvent<BloodMoon.Settings> {
         public List<Rewards.Entry> rewards = Rewards.rare();
 
         Settings() {
+            minWorldDays = 5;
             durationMinutes = 9;
         }
     }
@@ -89,8 +91,8 @@ public class BloodMoon extends SoraEvent<BloodMoon.Settings> {
         for (Map.Entry<UUID, Integer> entry : kills.entrySet()) {
             ServerPlayer player = server.getPlayerList().getPlayer(entry.getKey());
             if (player != null && entry.getValue() >= settings.killsToWin) {
-                Rewards.grant(player, Rewards.roll(settings.rewards, settings.rewardRolls, player.getRandom()), settings.rewardXpLevels);
-                winners.add(player.getGameProfile().getName() + " (" + entry.getValue() + ")");
+                Rewards.grant(player, Rewards.roll(settings.rewards, settings.rewardRolls, player.getRandom()), settings.rewardXpLevels, settings.rewardCommands);
+                winners.add(Names.of(player) + " (" + entry.getValue() + ")");
             }
         }
         return winners.isEmpty()

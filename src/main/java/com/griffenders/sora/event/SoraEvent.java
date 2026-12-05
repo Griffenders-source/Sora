@@ -2,6 +2,7 @@ package com.griffenders.sora.event;
 
 import com.griffenders.sora.text.Msg;
 import com.griffenders.sora.util.JsonConfig;
+import com.griffenders.sora.util.Mods;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
@@ -13,6 +14,7 @@ import net.minecraft.world.level.ChunkPos;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.Comparator;
+import java.util.List;
 import java.util.function.Supplier;
 
 /**
@@ -29,6 +31,19 @@ public abstract class SoraEvent<S extends SoraEvent.Settings> {
         /** Chance to be picked compared to the other events. 0 = never picked at random. */
         public int weight = 10;
         public int durationMinutes = 30;
+        /** Players online needed for the event to start. */
+        public int minPlayers = 1;
+        /** Age of the world in game days, so hard events don't show up on a fresh server. */
+        public int minWorldDays = 0;
+        /** Level the server must have reached with its players, see progress.json. */
+        public int minServerLevel = 0;
+        /** Mod ids: without all of them installed, the event never starts. */
+        public List<String> requiredMods = List.of();
+        /** Run by the console when the event starts and when it ends. */
+        public List<String> startCommands = List.of();
+        public List<String> endCommands = List.of();
+        /** Run for each player rewarded by the event, {player} being their name. */
+        public List<String> rewardCommands = List.of();
     }
 
     private final String id;
@@ -57,7 +72,15 @@ public abstract class SoraEvent<S extends SoraEvent.Settings> {
     }
 
     public void reload() {
-        settings = JsonConfig.load("events/" + id + ".json", type, defaults);
+        settings = JsonConfig.load(file(), type, defaults);
+    }
+
+    protected String file() {
+        return "events/" + id + ".json";
+    }
+
+    public final List<String> missingMods() {
+        return Mods.missing(settings.requiredMods);
     }
 
     public Msg name() {
@@ -123,6 +146,10 @@ public abstract class SoraEvent<S extends SoraEvent.Settings> {
 
     /** Called every second while the event runs. */
     public void tick(MinecraftServer server) {
+    }
+
+    /** Called every game tick while the event runs, for what has to move smoothly. */
+    public void gameTick(MinecraftServer server) {
     }
 
     /** Ends the run and cleans up. The returned message is the result shown to everyone. */

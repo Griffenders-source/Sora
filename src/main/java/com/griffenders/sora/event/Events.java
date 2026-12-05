@@ -7,21 +7,26 @@ import com.griffenders.sora.challenge.DailyChallenge;
 import com.griffenders.sora.config.SoraConfig;
 import com.griffenders.sora.event.types.BloodMoon;
 import com.griffenders.sora.event.types.CursedDungeon;
+import com.griffenders.sora.event.types.CustomEvent;
 import com.griffenders.sora.event.types.FishingContest;
 import com.griffenders.sora.event.types.HauntedNight;
 import com.griffenders.sora.event.types.LuckyDay;
+import com.griffenders.sora.event.types.Meteors;
 import com.griffenders.sora.event.types.StarShower;
 import com.griffenders.sora.event.types.TravelingMerchant;
 import com.griffenders.sora.event.types.WeekendBonus;
+import com.griffenders.sora.event.types.WorldBoss;
 import com.griffenders.sora.goal.CommunityGoals;
 import com.griffenders.sora.holiday.Holidays;
 import com.griffenders.sora.hunt.Hunt;
 import com.griffenders.sora.map.MapMarkers;
+import com.griffenders.sora.progress.ServerProgress;
 import com.griffenders.sora.summary.WeeklySummary;
 import com.griffenders.sora.text.Lang;
 import com.griffenders.sora.text.Msg;
 import com.griffenders.sora.text.Texts;
 import com.griffenders.sora.treasure.TreasureHunt;
+import com.griffenders.sora.util.ConsoleCommands;
 import com.griffenders.sora.util.Places;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerBossEvent;
@@ -45,7 +50,6 @@ import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.Collection;
-import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -83,6 +87,8 @@ public final class Events {
         register(new LuckyDay());
         register(new HauntedNight());
         register(new CursedDungeon());
+        register(new Meteors());
+        register(new WorldBoss());
         register(new WeekendBonus());
     }
 
@@ -93,12 +99,20 @@ public final class Events {
         EVENTS.put(event.id(), event);
     }
 
+    /** The events whose mods are all installed: the others don't exist as far as anyone can tell. */
     public static Collection<SoraEvent<?>> all() {
-        return Collections.unmodifiableCollection(EVENTS.values());
+        return EVENTS.values().stream().filter(e -> e.missingMods().isEmpty()).toList();
     }
 
     public static Optional<SoraEvent<?>> byId(String id) {
-        return Optional.ofNullable(EVENTS.get(id));
+        SoraEvent<?> event = EVENTS.get(id);
+        return event != null && event.missingMods().isEmpty() ? Optional.of(event) : Optional.empty();
+    }
+
+    /** Known, but left out because a mod it needs is not installed. */
+    public static boolean waitsForMods(String id) {
+        SoraEvent<?> event = EVENTS.get(id);
+        return event != null && !event.missingMods().isEmpty();
     }
 
     @Nullable
@@ -120,6 +134,14 @@ public final class Events {
     }
 
     public static void reload() {
+        EVENTS.values().removeIf(e -> e instanceof CustomEvent);
+        for (CustomEvent custom : CustomEvent.load()) {
+            if (EVENTS.containsKey(custom.id())) {
+                Sora.LOGGER.warn("events/custom/{}.json has the name of a built-in event and is ignored", custom.id());
+            } else {
+                register(custom);
+            }
+        }
         EVENTS.values().forEach(SoraEvent::reload);
     }
 
@@ -146,12 +168,28 @@ public final class Events {
         if (server.getPlayerCount() == 0) {
             throw new SoraEvent.CannotStart("nobody_online");
         }
+        if (!event.settings().enabled) {
+            throw new SoraEvent.CannotStart("disabled");
+        }
         if (event.nightOnly() && !force && !isDusk(server)) {
             throw new SoraEvent.CannotStart("dusk_only");
+        }
+        if (!force && SoraConfig.EVENT_REQUIREMENTS.get()) {
+            if (server.getPlayerCount() < event.settings().minPlayers) {
+                throw new SoraEvent.CannotStart("not_enough_players");
+            }
+            // game time, unlike the time of day, can't be moved back by /time set
+            if (server.overworld().getGameTime() / 24000 < event.settings().minWorldDays) {
+                throw new SoraEvent.CannotStart("world_too_young");
+            }
+            if (ServerProgress.level(server) < event.settings().minServerLevel) {
+                throw new SoraEvent.CannotStart("server_level");
+            }
         }
         event.location = null;
         event.elapsed = 0;
         current = event;
+        forced = force;
         startedAt = System.currentTimeMillis();
         endsAt = startedAt + TimeUnit.MINUTES.toMillis(event.settings().durationMinutes);
         Msg extra;
@@ -160,8 +198,10 @@ public final class Events {
         } catch (SoraEvent.CannotStart | RuntimeException e) {
             current = null;
             event.releaseChunk(server.overworld());
+            WorldChanges.undo(server);
             throw e;
         }
+        ConsoleCommands.run(server, event.settings().startCommands);
 
         if (event.silent()) {
             Sora.LOGGER.info("Event {} started quietly", event.id());
@@ -195,6 +235,7 @@ public final class Events {
             return;
         }
         Msg outcome = stop(server, event);
+        WorldChanges.undo(server);
         event.releaseChunk(server.overworld());
         current = null;
         ownedEntities.clear();
@@ -221,7 +262,9 @@ public final class Events {
 
     private static Msg stop(MinecraftServer server, SoraEvent<?> event) {
         try {
-            return event.stop(server);
+            Msg result = event.stop(server);
+            ConsoleCommands.run(server, event.settings().endCommands);
+            return result;
         } catch (RuntimeException e) {
             Sora.LOGGER.error("Event {} failed to stop cleanly", event.id(), e);
             return Msg.NONE;
@@ -240,6 +283,7 @@ public final class Events {
             data.eventChest = null;
             data.setDirty();
         }
+        WorldChanges.undo(server);
     }
 
     @SubscribeEvent(priority = EventPriority.HIGH)
@@ -250,22 +294,27 @@ public final class Events {
     @SubscribeEvent
     static void onServerTick(ServerTickEvent.Post event) {
         MinecraftServer server = event.getServer();
-        if (server.getTickCount() % 20 != 0) {
-            return;
-        }
         try {
-            tickSecond(server);
+            if (current != null) {
+                current.gameTick(server);
+            }
+            if (server.getTickCount() % 20 == 0) {
+                tickSecond(server);
+            }
         } catch (RuntimeException e) {
             Sora.LOGGER.error("Sora events", e);
         }
     }
+
+    private static boolean forced;
 
     private static void tickSecond(MinecraftServer server) {
         long now = System.currentTimeMillis();
         welcomePlayers(server, now);
 
         if (current != null) {
-            if (current.nightOnly() && !isNight(server)) {
+            // a night event forced during the day runs its full time
+            if (current.nightOnly() && !forced && !isNight(server)) {
                 endSoon();
             } else {
                 current.tick(server);
@@ -306,7 +355,7 @@ public final class Events {
             return;
         }
         boolean dusk = isDusk(server);
-        List<SoraEvent<?>> candidates = new ArrayList<>(EVENTS.values().stream()
+        List<SoraEvent<?>> candidates = new ArrayList<>(all().stream()
                 .filter(e -> e.settings().enabled && e.settings().weight > 0 && !e.scheduled() && e.nightOnly() == dusk)
                 .toList());
         // weighted order without replacement: the first one that can start wins

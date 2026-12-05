@@ -1,17 +1,23 @@
 package com.griffenders.sora.event;
 
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.HolderGetter;
 import net.minecraft.core.HolderLookup;
+import net.minecraft.core.registries.Registries;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.NbtUtils;
 import net.minecraft.nbt.StringTag;
 import net.minecraft.nbt.Tag;
 import net.minecraft.server.MinecraftServer;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.saveddata.SavedData;
 
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
@@ -26,6 +32,7 @@ public final class EventsData extends SavedData {
     public String weekendNotice = "";
     // a chest placed by the running event, removed at the next start if the server went down first
     public BlockPos eventChest;
+    final List<PlacedBlock> placedBlocks = new ArrayList<>();
 
     public String challengeDay = "";
     public String challengeId = "";
@@ -46,6 +53,9 @@ public final class EventsData extends SavedData {
     public final Map<UUID, Integer> weekTreasures = new HashMap<>();
     public final Map<UUID, Integer> treasuresTotal = new HashMap<>();
 
+    record PlacedBlock(BlockPos pos, BlockState before, BlockState after) {
+    }
+
     public static EventsData get(MinecraftServer server) {
         return server.overworld().getDataStorage()
                 .computeIfAbsent(new SavedData.Factory<>(EventsData::new, EventsData::load), FILE);
@@ -57,6 +67,13 @@ public final class EventsData extends SavedData {
         d.weekendDone = tag.getString("weekend_done");
         d.weekendNotice = tag.getString("weekend_notice");
         d.eventChest = NbtUtils.readBlockPos(tag, "event_chest").orElse(null);
+        HolderGetter<Block> blocks = registries.lookupOrThrow(Registries.BLOCK);
+        for (Tag t : tag.getList("placed_blocks", Tag.TAG_COMPOUND)) {
+            CompoundTag b = (CompoundTag) t;
+            d.placedBlocks.add(new PlacedBlock(BlockPos.of(b.getLong("pos")),
+                    NbtUtils.readBlockState(blocks, b.getCompound("before")),
+                    NbtUtils.readBlockState(blocks, b.getCompound("after"))));
+        }
 
         d.challengeDay = tag.getString("challenge_day");
         d.challengeId = tag.getString("challenge_id");
@@ -88,6 +105,15 @@ public final class EventsData extends SavedData {
         if (eventChest != null) {
             tag.put("event_chest", NbtUtils.writeBlockPos(eventChest));
         }
+        ListTag placed = new ListTag();
+        for (PlacedBlock block : placedBlocks) {
+            CompoundTag b = new CompoundTag();
+            b.putLong("pos", block.pos().asLong());
+            b.put("before", NbtUtils.writeBlockState(block.before()));
+            b.put("after", NbtUtils.writeBlockState(block.after()));
+            placed.add(b);
+        }
+        tag.put("placed_blocks", placed);
 
         tag.putString("challenge_day", challengeDay);
         tag.putString("challenge_id", challengeId);

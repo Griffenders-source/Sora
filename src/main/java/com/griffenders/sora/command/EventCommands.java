@@ -3,6 +3,7 @@ package com.griffenders.sora.command;
 import com.griffenders.sora.Sora;
 import com.griffenders.sora.challenge.DailyChallenge;
 import com.griffenders.sora.config.SoraConfig;
+import com.griffenders.sora.event.EventVote;
 import com.griffenders.sora.event.Events;
 import com.griffenders.sora.event.EventsData;
 import com.griffenders.sora.event.SoraEvent;
@@ -34,7 +35,15 @@ public final class EventCommands {
 
         dispatcher.register(Commands.literal("event")
                 .requires(src -> Permissions.has(src, Permissions.EVENT))
-                .executes(ctx -> status(ctx.getSource())));
+                .executes(ctx -> status(ctx.getSource()))
+                .then(Commands.literal("vote").executes(ctx -> {
+                    ServerPlayer player = ctx.getSource().getPlayerOrException();
+                    String answer = EventVote.vote(player);
+                    if (!answer.equals("sora.vote.counted")) {
+                        Texts.send(player, answer);
+                    }
+                    return 1;
+                })));
         dispatcher.register(Commands.literal("challenge")
                 .requires(src -> Permissions.has(src, Permissions.CHALLENGE))
                 .executes(ctx -> challenge(ctx.getSource())));
